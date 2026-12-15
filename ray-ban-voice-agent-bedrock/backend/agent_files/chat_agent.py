@@ -1,12 +1,13 @@
 from bedrock_agentcore import BedrockAgentCoreApp
+from bedrock_agentcore.tools import WebSearchClient
 from strands import Agent, tool
 from strands.models import BedrockModel
-from strands_tools import calculator, current_time, think, http_request, tavily
-from strands_tools.browser import AgentCoreBrowser
+from strands.vended_plugins.context_injector import ContextInjector
 from bedrock_agentcore.memory.integrations.strands.config import AgentCoreMemoryConfig, RetrievalConfig
 from bedrock_agentcore.memory.integrations.strands.session_manager import AgentCoreMemorySessionManager
+from contextlib import nullcontext
+from datetime import datetime, timezone
 import os
-import json
 import boto3
 
 system_prompt = """You are a helpful AI assistant.
@@ -16,9 +17,8 @@ TOOL RULES — always call the right tool before responding:
 - ALWAYS call search_imdb for any movie or show rating question.
 - ALWAYS call search_github_repos to find GitHub repositories.
 - ALWAYS call search_github_code to find code examples.
-- ALWAYS call tavily for any internet search: current events, news, facts, prices, weather, recommendations, or anything that requires looking up information online.
-- ALWAYS call calculator for math.
-- ALWAYS call current_time for date/time questions.
+- ALWAYS call web_search for any internet search: current events, news, facts, prices, weather, recommendations, or anything that requires looking up information online.
+- For date/time questions, use the current UTC time given in <now>.
 
 RESPONSE RULES (after tool is called):
 - Maximum 2 sentences.
@@ -27,14 +27,14 @@ RESPONSE RULES (after tool is called):
 - If a tool returns a list, mention only the top result and ask "Want more?"
 
 Tools — never mention by name in responses:
-- calculator, current_time, think, tavily, http_request, browser
+- web_search
 - save_to_obsidian, search_imdb, search_github_repos, search_github_code"""
 
 app = BedrockAgentCoreApp()
 
 MEMORY_ID = os.getenv("BEDROCK_AGENTCORE_MEMORY_ID")
 REGION = os.getenv("AWS_REGION", "us-east-1")
-MODEL_ID = os.getenv("MODEL_ID", "anthropic.claude-3-haiku-20240307-v1:0")
+MODEL_ID = os.getenv("MODEL_ID", "global.anthropic.claude-haiku-5-5")
 OBSIDIAN_BUCKET = os.getenv("OBSIDIAN_BUCKET", "")
 PERSONAL_ACCOUNT_ROLE_ARN = os.getenv("PERSONAL_ACCOUNT_ROLE_ARN", "")
 
@@ -61,13 +61,12 @@ def _build_model():
             model_id="gpt-4o",
         )
     print(f"[Model] Using Bedrock: {MODEL_ID}")
-    return BedrockModel(model_id=MODEL_ID)
+    return BedrockModel(model_id=MODEL_ID, region_name=REGION)
 
 
 def _load_secrets() -> dict:
     """Batch-reads all SSM SecureStrings in a single API call to minimize cold start time."""
     paths = {k: v for k, v in {
-        "tavily":    os.getenv("SSM_TAVILY_API_KEY", ""),
         "github":    os.getenv("SSM_GITHUB_PAT", ""),
         "openai":    os.getenv("SSM_OPENAI_API_KEY", ""),
         "anthropic": os.getenv("SSM_ANTHROPIC_API_KEY", ""),
@@ -92,9 +91,36 @@ GITHUB_PAT = _secrets.get("github", "")
 OPENAI_API_KEY = _secrets.get("openai", "")
 ANTHROPIC_API_KEY = _secrets.get("anthropic", "")
 
-# Inject Tavily key so strands_tools picks it up from env
-if _secrets.get("tavily"):
-    os.environ["TAVILY_API_KEY"] = _secrets["tavily"]
+FACTS_NAMESPACE = "/users/{actorId}/facts/"
+PREFERENCES_NAMESPACE = "/users/{actorId}/preferences/"
+# Per-request caps so one prompt can't loop on tools or run up the model bill.
+AGENT_LIMITS = {"turns": 8, "total_tokens": 60000}
+
+_web_search = WebSearchClient(region=REGION)
+
+
+@tool
+def web_search(query: str, max_results: int = 3) -> str:
+    """
+    Search the web with AgentCore Web Search and return the top results.
+
+    Use this for current events, news, facts, prices, weather, recommendations,
+    or anything that needs up-to-date information from the internet.
+
+    Args:
+        query:       What to search for (200 characters or fewer).
+        max_results: Number of results to return (default 3, max 10).
+
+    Returns:
+        Title and text extract of each result.
+    """
+    try:
+        response = _web_search.search(query[:200], max_results=max(1, min(max_results, 10)))
+    except Exception as e:
+        return f"Web search error: {e}"
+    if not response.results:
+        return "No results found."
+    return "\n\n".join(f"{r.title or r.url}: {r.text[:500]}" for r in response.results)
 
 
 @tool
@@ -310,43 +336,39 @@ tags:
     except Exception as e:
         return f"Error saving idea: {e}"
 
-_agent = None
+def _current_time(_context) -> str:
+    return f"<now>{datetime.now(timezone.utc).strftime('%A %Y-%m-%d %H:%M UTC')}</now>"
 
 
-def get_or_create_agent(actor_id: str, session_id: str) -> Agent:
-    global _agent
-    if _agent is not None:
-        return _agent
+def _session_manager(actor_id: str, session_id: str):
+    if not MEMORY_ID:
+        return nullcontext(None)
+    memory_config = AgentCoreMemoryConfig(
+        memory_id=MEMORY_ID,
+        session_id=session_id,
+        actor_id=actor_id,
+        retrieval_config={
+            FACTS_NAMESPACE: RetrievalConfig(top_k=3, relevance_score=0.5),
+            PREFERENCES_NAMESPACE: RetrievalConfig(top_k=3, relevance_score=0.5),
+        },
+    )
+    return AgentCoreMemorySessionManager(memory_config, REGION)
 
-    session_manager = None
-    if MEMORY_ID:
-        memory_config = AgentCoreMemoryConfig(
-            memory_id=MEMORY_ID,
-            session_id=session_id,
-            actor_id=actor_id,
-            retrieval_config={
-                f"/users/{actor_id}/facts": RetrievalConfig(top_k=3, relevance_score=0.5),
-                f"/users/{actor_id}/preferences": RetrievalConfig(top_k=3, relevance_score=0.5),
-            },
-        )
-        session_manager = AgentCoreMemorySessionManager(memory_config, REGION)
 
-    browser_tool = AgentCoreBrowser(region=REGION)
-
-    tools = [calculator, current_time, think, http_request, tavily, browser_tool.browser,
-             search_imdb]
+def create_agent(session_manager) -> Agent:
+    tools = [web_search, search_imdb]
     if OBSIDIAN_BUCKET:
         tools.append(save_to_obsidian)
     if GITHUB_PAT:
         tools += [search_github_repos, search_github_code]
 
-    _agent = Agent(
+    return Agent(
         model=_build_model(),
         tools=tools,
         system_prompt=system_prompt,
         session_manager=session_manager,
+        plugins=[ContextInjector(_current_time)],
     )
-    return _agent
 
 
 @app.entrypoint
@@ -360,16 +382,11 @@ def invoke(payload, context=None):
     if context and hasattr(context, "session_id") and context.session_id:
         session_id = context.session_id
 
-    agent = get_or_create_agent(actor_id, session_id)
-    result = agent(user_message)
+    # A new agent per request: a cached one would carry the previous caller's memory and actor.
+    with _session_manager(actor_id, session_id) as session_manager:
+        result = create_agent(session_manager)(user_message, limits=AGENT_LIMITS)
 
-    if hasattr(result, "message") and result.message:
-        if isinstance(result.message, dict) and "content" in result.message:
-            content = result.message.get("content", [{}])
-            if content:
-                return {"result": content[0].get("text", str(result))}
-        return {"result": str(result.message)}
-    return {"result": str(result)}
+    return {"result": str(result).strip() or "Sorry, I couldn't finish that. Please try again."}
 
 
 if __name__ == "__main__":

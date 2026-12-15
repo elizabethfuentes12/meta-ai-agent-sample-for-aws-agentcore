@@ -13,7 +13,6 @@ What it does:
     4. Updates ios/MetaChatAgent/Services/AppConfig.swift
 
 SSM keys stored:
-    /metachat/tavily_api_key  — pass with -c tavily_api_key=xxx
     /metachat/github_pat      — pass with -c github_pat=xxx
 """
 
@@ -39,7 +38,6 @@ REGION = "us-east-1"
 
 # Map from CDK context key → SSM parameter path
 SSM_PARAMS = {
-    "tavily_api_key":    "/metachat/tavily_api_key",
     "github_pat":        "/metachat/github_pat",
     "anthropic_api_key": "/metachat/anthropic_api_key",
     "openai_api_key":    "/metachat/openai_api_key",   # optional, Anthropic takes priority

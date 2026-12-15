@@ -72,12 +72,16 @@ def test_new_agent_and_session_per_request(fakes):
         assert agent.calls[0][1]["limits"] == chat_agent.AGENT_LIMITS
 
 
-def test_agent_tools_and_time_injector(fakes):
+@pytest.mark.parametrize("configured, expected", [
+    (False, {"web_search", "search_imdb"}),
+    (True, {"web_search", "search_imdb", "save_to_obsidian", "search_github_repos", "search_github_code"}),
+])
+def test_agent_tools_and_time_injector(fakes, monkeypatch, configured, expected):
+    monkeypatch.setattr(chat_agent, "OBSIDIAN_BUCKET", "notes-bucket" if configured else "")
+    monkeypatch.setattr(chat_agent, "GITHUB_PAT", "pat" if configured else "")
     chat_agent.invoke({"prompt": "what time is it"})
     kwargs = FakeAgent.instances[0].kwargs
-    names = {t.tool_name for t in kwargs["tools"]}
-    assert {"web_search", "http_request", "search_imdb"} <= names
-    assert names.isdisjoint({"calculator", "current_time", "think", "tavily", "browser"})
+    assert {t.tool_name for t in kwargs["tools"]} == expected
     assert [type(p).__name__ for p in kwargs["plugins"]] == ["ContextInjector"]
     assert chat_agent._current_time(None).startswith("<now>")
 

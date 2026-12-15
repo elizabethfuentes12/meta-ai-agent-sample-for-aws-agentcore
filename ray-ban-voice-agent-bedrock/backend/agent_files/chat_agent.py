@@ -3,7 +3,6 @@ from bedrock_agentcore.tools import WebSearchClient
 from strands import Agent, tool
 from strands.models import BedrockModel
 from strands.vended_plugins.context_injector import ContextInjector
-from strands.vended_tools import http_request
 from bedrock_agentcore.memory.integrations.strands.config import AgentCoreMemoryConfig, RetrievalConfig
 from bedrock_agentcore.memory.integrations.strands.session_manager import AgentCoreMemorySessionManager
 from contextlib import nullcontext
@@ -28,7 +27,7 @@ RESPONSE RULES (after tool is called):
 - If a tool returns a list, mention only the top result and ask "Want more?"
 
 Tools — never mention by name in responses:
-- web_search, http_request
+- web_search
 - save_to_obsidian, search_imdb, search_github_repos, search_github_code"""
 
 app = BedrockAgentCoreApp()
@@ -357,7 +356,7 @@ def _session_manager(actor_id: str, session_id: str):
 
 
 def create_agent(session_manager) -> Agent:
-    tools = [web_search, http_request, search_imdb]
+    tools = [web_search, search_imdb]
     if OBSIDIAN_BUCKET:
         tools.append(save_to_obsidian)
     if GITHUB_PAT:

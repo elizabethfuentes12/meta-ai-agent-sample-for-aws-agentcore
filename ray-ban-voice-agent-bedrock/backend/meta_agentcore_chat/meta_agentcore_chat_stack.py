@@ -26,7 +26,7 @@ class MetaAgentcoreChatStack(Stack):
         model_id = self.node.try_get_context("model_id") or "global.anthropic.claude-haiku-5-5"
         team_id = self.node.try_get_context("team_id") or ""
         bundle_id = self.node.try_get_context("bundle_id") or "com.example.MetaChatAgent"
-        obsidian_bucket = self.node.try_get_context("obsidian_bucket") or "your-obsidian-s3-bucket"
+        obsidian_bucket = self.node.try_get_context("obsidian_bucket") or ""
         personal_account_role_arn = self.node.try_get_context("personal_account_role_arn") or ""
 
         # S3 bucket

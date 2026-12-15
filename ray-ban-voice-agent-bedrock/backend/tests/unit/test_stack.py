@@ -13,7 +13,7 @@ RESOURCE_STAR_SIDS = {"XRayWrite", "RuntimeMetrics"}
 
 
 @pytest.fixture(scope="module")
-def template(tmp_path_factory):
+def synth(tmp_path_factory):
     zip_path = tmp_path_factory.mktemp("pkg") / "deployment_package.zip"
     with zipfile.ZipFile(zip_path, "w") as zf:
         zf.writestr("chat_agent.py", "")
@@ -21,10 +21,18 @@ def template(tmp_path_factory):
     patch.setattr(deployment, "ensure_deployment_package", lambda: str(zip_path))
     from meta_agentcore_chat.meta_agentcore_chat_stack import MetaAgentcoreChatStack
 
-    app = cdk.App()
-    stack = MetaAgentcoreChatStack(app, "TestStack", env=cdk.Environment(region="us-east-1"))
-    yield Template.from_stack(stack)
+    def _synth(context=None):
+        app = cdk.App(context=context or {})
+        stack = MetaAgentcoreChatStack(app, "TestStack", env=cdk.Environment(region="us-east-1"))
+        return Template.from_stack(stack)
+
+    yield _synth
     patch.undo()
+
+
+@pytest.fixture(scope="module")
+def template(synth):
+    return synth()
 
 
 def _agentcore_role_ids(template):
@@ -92,3 +100,20 @@ def test_memory_declares_the_namespaces_the_agent_reads(template):
             {"UserPreferenceMemoryStrategy": Match.object_like({"NamespaceTemplates": [PREFERENCES_NAMESPACE]})},
         ],
     })
+
+
+def _put_object_statements(template):
+    return [s for s in _statements(template) if "s3:PutObject" in _as_list(s["Action"])]
+
+
+def test_obsidian_disabled_by_default(template):
+    assert _put_object_statements(template) == []
+    template.has_resource_properties("AWS::BedrockAgentCore::Runtime", {
+        "EnvironmentVariables": Match.object_like({"OBSIDIAN_BUCKET": ""}),
+    })
+
+
+def test_obsidian_bucket_from_context_gets_put_object(synth):
+    statements = _put_object_statements(synth({"obsidian_bucket": "my-notes"}))
+    assert len(statements) == 1
+    assert "s3:::my-notes/*" in json.dumps(statements[0]["Resource"])

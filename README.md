@@ -47,22 +47,17 @@ The agent uses two layers of memory following STM/LTM principles:
 
 ## Agent Tools
 
-This app uses [Strands Agents](https://strandsagents.com), which makes it simple to extend the agent with new capabilities — just add a `@tool` function in Python. It comes with 10 built-in tools:
+This app uses [Strands Agents](https://strandsagents.com), which makes it simple to extend the agent with new capabilities — just add a `@tool` function in Python. It comes with 5 tools (3 are optional, enabled by configuration):
 
 > 📓 **Obsidian integration note:** This demo saves ideas directly to an [Obsidian](https://obsidian.md) vault stored in Amazon S3. The vault is synced to the Obsidian desktop/mobile app using the [Remotely Save](https://github.com/remotely-save/remotely-save) community plugin, which supports Amazon S3 as a backend. The agent writes structured Markdown notes to S3 — when you open Obsidian, the new notes appear automatically.
 
 | Tool | What it does |
 |------|-------------|
-| `tavily` | Web search — current events, news, facts, any internet query |
+| `web_search` | Web search with [AgentCore Web Search](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/built-in-tools.html) — current events, news, facts, any internet query (IAM only, no API key) |
 | `search_imdb` | Movie and TV show ratings, cast, director, plot from IMDb |
-| `search_github_repos` | Find GitHub repositories by topic, language, or keyword |
-| `search_github_code` | Find code examples on GitHub |
-| `save_to_obsidian` | Save ideas as structured Markdown notes to an S3-backed Obsidian vault |
-| `calculator` | Math and unit conversions |
-| `current_time` | Current date and time |
-| `think` | Complex reasoning before answering |
-| `http_request` | Call public APIs directly |
-| `browser` | Navigate dynamic websites when needed |
+| `search_github_repos` | Find GitHub repositories by topic, language, or keyword (enabled when `github_pat` is set) |
+| `search_github_code` | Find code examples on GitHub (enabled when `github_pat` is set) |
+| `save_to_obsidian` | Save ideas as structured Markdown notes to an S3-backed Obsidian vault (enabled when `obsidian_bucket` is set) |
 
 ---
 
@@ -129,7 +124,6 @@ cd ..
 
 source backend/.venv/bin/activate
 python update_ios_config.py \
-  -c tavily_api_key="tvly-..." \
   -c anthropic_api_key="sk-ant-..."   # or openai_api_key, omit for Bedrock
 ```
 
@@ -143,7 +137,6 @@ python update_ios_config.py \
   -c team_id="YOUR_APPLE_TEAM_ID" \
   -c bundle_id="com.example.YourApp" \
   -c obsidian_bucket="your-s3-bucket" \
-  -c tavily_api_key="tvly-..." \
   -c anthropic_api_key="sk-ant-..."
 ```
 

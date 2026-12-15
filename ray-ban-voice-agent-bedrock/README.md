@@ -115,22 +115,17 @@ aws cognito-idp get-user \
 
 ## Agent Tools
 
-This app uses [Strands Agents](https://strandsagents.com), which makes it simple to extend the agent with new capabilities — just add a `@tool` function in Python. It comes with 10 built-in tools:
+This app uses [Strands Agents](https://strandsagents.com), which makes it simple to extend the agent with new capabilities — just add a `@tool` function in Python. It comes with 5 tools (3 are optional, enabled by configuration):
 
 > 📓 **Obsidian integration note:** This demo saves ideas directly to an [Obsidian](https://obsidian.md) vault stored in Amazon S3. The vault is synced to the Obsidian desktop/mobile app using the [Remotely Save](https://github.com/remotely-save/remotely-save) community plugin, which supports Amazon S3 as a backend. The agent writes structured Markdown notes to S3 — when you open Obsidian, the new notes appear automatically.
 
 | Tool | What it does |
 |------|-------------|
-| `tavily` | Web search — current events, news, facts, any internet query |
+| `web_search` | Web search with [AgentCore Web Search](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/built-in-tools.html) — current events, news, facts, any internet query (IAM only, no API key) |
 | `search_imdb` | Movie and TV show ratings, cast, director, plot from IMDb |
-| `search_github_repos` | Find GitHub repositories by topic, language, or keyword |
-| `search_github_code` | Find code examples on GitHub |
-| `save_to_obsidian` | Save ideas as structured Markdown notes to an [Amazon Simple Storage Service (Amazon S3)](https://aws.amazon.com/s3/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el)-backed Obsidian vault |
-| `calculator` | Math and unit conversions |
-| `current_time` | Current date and time |
-| `think` | Complex reasoning before answering |
-| `http_request` | Call public APIs directly |
-| `browser` | Navigate dynamic websites when needed |
+| `search_github_repos` | Find GitHub repositories by topic, language, or keyword (enabled when `github_pat` is set) |
+| `search_github_code` | Find code examples on GitHub (enabled when `github_pat` is set) |
+| `save_to_obsidian` | Save ideas as structured Markdown notes to an S3-backed Obsidian vault (enabled when `obsidian_bucket` is set) |
 
 ---
 
@@ -168,7 +163,7 @@ python update_ios_config.py --skip-deploy -c openai_api_key="sk-..."
 |-----------|------|-------------|
 | **Backend** | `backend/` | [AWS Cloud Development Kit (CDK)](https://aws.amazon.com/cdk/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) stack: [Amazon API Gateway](https://aws.amazon.com/api-gateway/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) + [AWS Lambda](https://aws.amazon.com/lambda/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) + AgentCore Runtime + Amazon Cognito + Memory |
 | **iOS App** | `ios/` | SwiftUI app with Meta Glasses integration, Cognito auth, voice commands |
-| **Agent** | `backend/agent_files/chat_agent.py` | Strands agent with 10 tools, LTM, multi-model support |
+| **Agent** | `backend/agent_files/chat_agent.py` | Strands agent with 5 tools, LTM, multi-model support |
 | **Memory** | `backend/memory/` | AgentCore Memory Store: semantic facts + user preferences (90-day retention) |
 | **Deploy script** | `update_ios_config.py` | Stores secrets in SSM, deploys CDK, updates `AppConfig.swift` |
 
@@ -183,7 +178,6 @@ python update_ios_config.py --skip-deploy -c openai_api_key="sk-..."
 - Xcode 15+ on a Mac
 - iPhone with iOS 17+ and USB cable
 - Meta Ray-Ban glasses paired with Meta AI app
-- [Tavily API key](https://tavily.com) (for web search)
 - Apple ID (free is fine for testing)
 
 ---
@@ -208,7 +202,6 @@ cd ..
 
 source backend/.venv/bin/activate
 python update_ios_config.py \
-  -c tavily_api_key="YOUR_TAVILY_KEY" \
   -c anthropic_api_key="sk-ant-..."   # or openai_api_key, omit for Bedrock
 ```
 
@@ -256,7 +249,6 @@ See: [Meta project management guide](https://wearables.developer.meta.com/docs/m
 ```bash
 source backend/.venv/bin/activate
 python update_ios_config.py \
-  -c tavily_api_key="YOUR_TAVILY_KEY" \
   -c anthropic_api_key="sk-ant-..." \
   -c team_id="YOUR_TEAM_ID" \
   -c bundle_id="com.example.YourApp" \
@@ -401,8 +393,7 @@ python update_ios_config.py ...
 
 | Variable | Where | Default | Description |
 |----------|-------|---------|-------------|
-| `MODEL_ID` | CDK context | `anthropic.claude-3-haiku-20240307-v1:0` | Bedrock model — ignored when Anthropic/OpenAI key is set |
-| `TAVILY_API_KEY` | SSM SecureString | *(required)* | Tavily web search |
+| `MODEL_ID` | CDK context | `global.anthropic.claude-haiku-5-5` | Bedrock model — ignored when Anthropic/OpenAI key is set |
 | `BEDROCK_AGENTCORE_MEMORY_ID` | AgentCore env var | Set by CDK | AgentCore Memory Store ID |
 | `OBSIDIAN_BUCKET` | CDK context | `your-s3-bucket-name` | Amazon S3 bucket for Obsidian vault |
 | `personal_account_role_arn` | CDK context | *(optional)* | Cross-account IAM role ARN if bucket is in another account |
@@ -416,7 +407,7 @@ python update_ios_config.py ...
 | Agent returns no response | Check `AgentRuntimeArn` in Lambda env vars matches CDK output |
 | Agent doesn't remember previous conversations | Verify `BEDROCK_AGENTCORE_MEMORY_ID` is set (CDK sets it automatically) |
 | Obsidian save fails | Verify `OBSIDIAN_BUCKET` is set and execution role has `s3:PutObject` |
-| Tavily search fails | Run `python update_ios_config.py --skip-deploy -c tavily_api_key=...` |
+| Web search fails | Check the runtime role allows `bedrock-agentcore:InvokeWebSearch` on `tool/web-search.v1` and that AgentCore Web Search is available in your Region |
 | iOS app "API request failed" | Run `python update_ios_config.py --skip-deploy` to refresh `AppConfig.swift` |
 | Login fails | Check `userPoolId` and `appClientId` in `AppConfig.swift` match CDK outputs |
 | "Connect Glasses" does nothing | Check Meta App ID and Client Token in Info.plist. Verify Developer Mode is ON |
@@ -466,7 +457,7 @@ If this project helped you build something awesome, please consider starring the
 - [AgentCore Built-in Tools](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/built-in-tools.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el)
 - [Strands Agents Framework](https://strandsagents.com)
 - [Strands Tools](https://strandsagents.com/latest/documentation/docs/user-guide/concepts/tools/community-tools/)
-- [Tavily API](https://tavily.com)
+- [AgentCore Web Search](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/built-in-tools.html)
 - [Meta Wearables Developer Center](https://wearables.developer.meta.com/)
 - [Meta Wearables iOS Integration](https://wearables.developer.meta.com/docs/build-integration-ios)
 - [Meta DAT iOS SDK](https://github.com/facebook/meta-wearables-dat-ios)

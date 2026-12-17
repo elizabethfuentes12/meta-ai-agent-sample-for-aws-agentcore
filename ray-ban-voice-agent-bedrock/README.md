@@ -54,14 +54,14 @@ The agent uses two layers of memory following best practices for conversational 
 - Reconnecting starts a fresh conversation
 
 ```
-Glasses connect → sessionId = "ioschat-a1b2c3-550e8400-e29b-41d4..."
+Glasses connect → sessionId = "ioschat-<cognito-sub>-3f9c2a7b1d04e8c5"
   "What movies are in Miami?" ──┐
   "What time is the second one?" ──┘  Same session, agent remembers
 Glasses disconnect → session ends, context cleared
 Glasses reconnect → new UUID → fresh conversation
 ```
 
-**Where the value comes from:** Generated in `AgentView.swift` as `UUID().uuidString` at view initialization. Sent to the Lambda in the request body as `session_id`. The Lambda prefixes it: `ioschat-{userId[:8]}-{uuid}` for traceability.
+**Where the value comes from:** Generated in `AgentView.swift` as `UUID().uuidString` at view initialization. Sent to the Lambda in the request body as `session_id`. The Lambda binds it to the signed-in user: `ioschat-{cognitoSub}-{first 16 hex chars of sha256(session_id)}`, so a client can't reach another user's session.
 
 > See: [Use isolated sessions for agents](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/agents-tools-runtime.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el)
 
@@ -78,7 +78,7 @@ Glasses reconnect → new UUID → fresh conversation
 | **Semantic** | `/users/{actorId}/facts` | Facts the user shares — "I live in Miami", "I work at AWS" |
 | **User Preference** | `/users/{actorId}/preferences` | Learned preferences — "prefers short answers", "speaks Spanish" |
 
-**Retention:** 90 days. Survives disconnections, app restarts, and new conversations.
+**Retention:** Conversation events expire after 90 days. Facts and preferences have no expiry set in this sample. They survive disconnections, app restarts, and new conversations.
 
 ```
 Session 1: "I'm a software engineer in Miami"
@@ -132,7 +132,7 @@ This app uses [Strands Agents](https://strandsagents.com), which makes it simple
 ## Security
 
 - **Authentication**: [Amazon Cognito](https://aws.amazon.com/cognito/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) User Pool — email + password, verified via email code
-- **Tokens**: IdToken valid 24 hours, RefreshToken valid 10 years — session never expires in normal use
+- **Tokens**: IdToken and AccessToken valid 24 hours, RefreshToken valid 30 days
 - **Token storage**: iOS [Keychain](https://developer.apple.com/documentation/security/keychain_services)
 - **API secrets**: [AWS Systems Manager (SSM) Parameter Store](https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) SecureString — never in CloudFormation or code
 - **API**: protected by Amazon Cognito Authorizer — no unauthenticated requests reach the backend
@@ -141,18 +141,15 @@ This app uses [Strands Agents](https://strandsagents.com), which makes it simple
 
 ## Model Provider
 
-Priority: **Anthropic → OpenAI → Amazon Bedrock (default)**. Switch without redeploying:
+Amazon Bedrock is the default. To use Anthropic (`claude-opus-4-6`) or OpenAI (`gpt-4o`) instead, store the key in SSM. Priority: Anthropic → OpenAI → Bedrock. Switch without redeploying:
 
 ```bash
 source backend/.venv/bin/activate
 
-# Activate Anthropic (claude-opus-4-6)
-python update_ios_config.py --skip-deploy -c anthropic_api_key="sk-ant-..."
+# Prompts for each key (Enter skips). Keys are not passed on the command line.
+python update_ios_config.py --skip-deploy
 
-# Activate OpenAI (gpt-4o)
-python update_ios_config.py --skip-deploy -c openai_api_key="sk-..."
-
-# Back to Bedrock: remove the key from SSM Parameter Store console
+# Back to Bedrock: delete the key from SSM Parameter Store console
 ```
 
 ---
@@ -164,8 +161,8 @@ python update_ios_config.py --skip-deploy -c openai_api_key="sk-..."
 | **Backend** | `backend/` | [AWS Cloud Development Kit (CDK)](https://aws.amazon.com/cdk/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) stack: [Amazon API Gateway](https://aws.amazon.com/api-gateway/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) + [AWS Lambda](https://aws.amazon.com/lambda/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) + AgentCore Runtime + Amazon Cognito + Memory |
 | **iOS App** | `ios/` | SwiftUI app with Meta Glasses integration, Cognito auth, voice commands |
 | **Agent** | `backend/agent_files/chat_agent.py` | Strands agent with 5 tools, LTM, multi-model support |
-| **Memory** | `backend/memory/` | AgentCore Memory Store: semantic facts + user preferences (90-day retention) |
-| **Deploy script** | `update_ios_config.py` | Stores secrets in SSM, deploys CDK, updates `AppConfig.swift` |
+| **Memory** | `backend/memory/` | AgentCore Memory Store: semantic facts + user preferences (events expire after 90 days) |
+| **Deploy script** | `update_ios_config.py` | Stores optional secrets in SSM (prompted, not passed as args), deploys CDK, updates `AppConfig.swift` |
 
 ---
 
@@ -174,7 +171,8 @@ python update_ios_config.py --skip-deploy -c openai_api_key="sk-..."
 ### Prerequisites
 
 - AWS CLI configured with appropriate permissions
-- Python 3.10+ and [AWS Cloud Development Kit (CDK)](https://aws.amazon.com/cdk/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) installed
+- Python 3.12+, [uv](https://docs.astral.sh/uv/), Node.js, and the CDK CLI pinned to `aws-cdk@2.1150.0` (`npm install -g aws-cdk@2.1150.0`)
+- A bootstrapped account and Region: `npx aws-cdk@2.1150.0 bootstrap aws://<account-id>/<your-region>`
 - Xcode 15+ on a Mac
 - iPhone with iOS 17+ and USB cable
 - Meta Ray-Ban glasses paired with Meta AI app
@@ -201,8 +199,25 @@ pip install -r requirements.txt
 cd ..
 
 source backend/.venv/bin/activate
-python update_ios_config.py \
-  -c anthropic_api_key="sk-ant-..."   # or openai_api_key, omit for Bedrock
+python update_ios_config.py   # prompts for optional API keys; Enter skips them (Bedrock)
+```
+
+Self sign-up is off. Create your user (use the `UserPoolId` output and your Region):
+
+```bash
+aws cognito-idp admin-create-user \
+  --user-pool-id <UserPoolId> \
+  --username your@email.com \
+  --user-attributes Name=email,Value=your@email.com Name=email_verified,Value=true \
+  --message-action SUPPRESS \
+  --region <your-region>
+
+aws cognito-idp admin-set-user-password \
+  --user-pool-id <UserPoolId> \
+  --username your@email.com \
+  --password '<your-password>' \
+  --permanent \
+  --region <your-region>
 ```
 
 Note the `UniversalLinkDomain` output — you need it in Step 3:
@@ -249,7 +264,6 @@ See: [Meta project management guide](https://wearables.developer.meta.com/docs/m
 ```bash
 source backend/.venv/bin/activate
 python update_ios_config.py \
-  -c anthropic_api_key="sk-ant-..." \
   -c team_id="YOUR_TEAM_ID" \
   -c bundle_id="com.example.YourApp" \
   -c obsidian_bucket="YOUR_S3_BUCKET"
@@ -313,7 +327,7 @@ curl https://<UniversalLinkDomain>/prod/.well-known/apple-app-site-association
 1. Connect iPhone via USB → tap **Trust**
 2. In Xcode, select your iPhone as target
 3. Press **Cmd+R**
-4. The app opens with a **login screen** → create account → verify email → sign in → connect glasses
+4. The app opens with a **login screen** → sign in with the user you created in Step 2 → connect glasses
 
 ---
 
@@ -435,7 +449,7 @@ TOKEN=$(aws cognito-idp initiate-auth \
 curl -X POST "<ApiUrl>/chat" \
   -H "Content-Type: application/json" \
   -H "Authorization: $TOKEN" \
-  -d '{"prompt": "What is 2+2?", "device_id": "test-001"}'
+  -d '{"prompt": "What is 2+2?", "session_id": "test-001"}'
 ```
 
 ---

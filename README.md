@@ -63,11 +63,11 @@ This app uses [Strands Agents](https://strandsagents.com), which makes it simple
 
 ## Security
 
-- **Authentication**: [Amazon Cognito](https://aws.amazon.com/cognito/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) User Pool — users sign up with email, verify with code, and authenticate via JWT tokens
+- **Authentication**: [Amazon Cognito](https://aws.amazon.com/cognito/?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) User Pool — self sign-up is off; you create users with `admin-create-user`, and they authenticate with JWT tokens
 - **Token storage**: iOS [Keychain](https://developer.apple.com/documentation/security/keychain_services) — never UserDefaults
 - **API secrets**: [AWS Systems Manager (SSM) Parameter Store](https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) SecureString — never in CloudFormation or code
-- **Session**: RefreshToken valid for 10 years — session persists across app restarts and phone locks
-- **API**: Protected by Amazon Cognito authorizer — no request reaches the backend without a valid JWT
+- **Session**: RefreshToken valid for 30 days — session persists across app restarts and phone locks
+- **API**: `POST /chat` requires a valid Cognito JWT. `GET /` (Meta redirect) and the Universal Link file are open.
 
 ---
 
@@ -84,26 +84,23 @@ This app uses [Strands Agents](https://strandsagents.com), which makes it simple
 
 ## Model Providers
 
-The agent supports three providers. Priority: **Anthropic → OpenAI → Amazon Bedrock (default)**.
+The agent uses **Amazon Bedrock by default**. Setting an Anthropic or OpenAI key in SSM switches the model off Bedrock (priority: Anthropic → OpenAI → Bedrock).
 
 | Provider | How to activate | Default model |
 |----------|----------------|---------------|
-| **Amazon Bedrock** | Default, no extra config | `anthropic.claude-3-haiku-20240307-v1:0` — change with `-c model_id=...` |
-| **Anthropic** | Pass `anthropic_api_key` | `claude-opus-4-6` |
-| **OpenAI** | Pass `openai_api_key` | `gpt-4o` |
+| **Amazon Bedrock** | Default, no extra config | `global.anthropic.claude-haiku-5-5` — change with `-c model_id=...` |
+| **Anthropic** | Enter `META_CHAT_ANTHROPIC_API_KEY` at the deploy prompt | `claude-opus-4-6` |
+| **OpenAI** | Enter `META_CHAT_OPENAI_API_KEY` at the deploy prompt | `gpt-4o` |
 
 To switch providers without redeploying:
 
 ```bash
 source ray-ban-voice-agent-bedrock/backend/.venv/bin/activate
 
-# Use Anthropic
-python ray-ban-voice-agent-bedrock/update_ios_config.py --skip-deploy -c anthropic_api_key="sk-ant-..."
+# Prompts for each key (Enter skips). Keys are not passed on the command line.
+python ray-ban-voice-agent-bedrock/update_ios_config.py --skip-deploy
 
-# Use OpenAI
-python ray-ban-voice-agent-bedrock/update_ios_config.py --skip-deploy -c openai_api_key="sk-..."
-
-# Back to Bedrock: remove the key from AWS SSM Parameter Store console
+# Back to Bedrock: delete the key from AWS SSM Parameter Store console
 ```
 
 Secrets are stored as [SSM Parameter Store SecureString](https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html?trk=87c4c426-cddf-4799-a299-273337552ad8&sc_channel=el) — never in CloudFormation or code.
@@ -123,8 +120,7 @@ pip install -r requirements.txt
 cd ..
 
 source backend/.venv/bin/activate
-python update_ios_config.py \
-  -c anthropic_api_key="sk-ant-..."   # or openai_api_key, omit for Bedrock
+python update_ios_config.py   # prompts for optional API keys; Enter skips them (Bedrock)
 ```
 
 After the first deploy, note the outputs:
@@ -136,8 +132,7 @@ After the first deploy, note the outputs:
 python update_ios_config.py \
   -c team_id="YOUR_APPLE_TEAM_ID" \
   -c bundle_id="com.example.YourApp" \
-  -c obsidian_bucket="your-s3-bucket" \
-  -c anthropic_api_key="sk-ant-..."
+  -c obsidian_bucket="your-s3-bucket"
 ```
 
 This updates the Lambda with Universal Link config and refreshes `AppConfig.swift` with the Cognito values needed by the iOS app.

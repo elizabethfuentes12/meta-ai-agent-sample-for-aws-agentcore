@@ -117,3 +117,52 @@ def test_obsidian_bucket_from_context_gets_put_object(synth):
     statements = _put_object_statements(synth({"obsidian_bucket": "my-notes"}))
     assert len(statements) == 1
     assert "s3:::my-notes/*" in json.dumps(statements[0]["Resource"])
+
+
+def test_chat_lambda_runs_on_arm64_python_313(template):
+    template.has_resource_properties("AWS::Lambda::Function", {
+        "Runtime": "python3.13",
+        "Architectures": ["arm64"],
+        "Handler": "lambda_function.lambda_handler",
+    })
+
+
+def test_agent_invoke_is_scoped_to_the_runtime(template):
+    statements = [
+        s for res in template.find_resources("AWS::IAM::Policy").values()
+        for s in res["Properties"]["PolicyDocument"]["Statement"]
+        if "bedrock-agentcore:InvokeAgentRuntime" in _as_list(s["Action"])
+    ]
+    assert len(statements) == 1
+    assert "*" not in _as_list(statements[0]["Resource"])
+
+
+def test_api_is_regional_without_cors_or_api_key(template):
+    template.has_resource_properties("AWS::ApiGateway::RestApi", {
+        "EndpointConfiguration": {"Types": ["REGIONAL"]},
+    })
+    template.resource_count_is("AWS::ApiGateway::ApiKey", 0)
+    template.resource_count_is("AWS::ApiGateway::UsagePlan", 0)
+
+
+def test_cognito_has_no_self_sign_up_and_short_refresh_tokens(template):
+    template.has_resource_properties("AWS::Cognito::UserPool", {
+        "AdminCreateUserConfig": {"AllowAdminCreateUserOnly": True},
+    })
+    template.has_resource_properties("AWS::Cognito::UserPoolClient", {"RefreshTokenValidity": 30 * 24 * 60})
+
+
+def test_no_dynamodb_table_stores_prompts(template):
+    template.resource_count_is("AWS::DynamoDB::Table", 0)
+
+
+def test_chat_logs_expire_after_30_days(template):
+    template.has_resource_properties("AWS::Logs::LogGroup", {"RetentionInDays": 30})
+
+
+def test_s3_bucket_denies_plain_http(template):
+    template.has_resource_properties("AWS::S3::BucketPolicy", {
+        "PolicyDocument": Match.object_like({
+            "Statement": Match.array_with([Match.object_like({"Effect": "Deny"})]),
+        }),
+    })

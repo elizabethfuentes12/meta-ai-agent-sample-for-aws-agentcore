@@ -9,7 +9,6 @@ from aws_cdk import Aws, Stack, RemovalPolicy, CfnOutput, aws_s3 as s3, aws_iam 
 from constructs import Construct
 from agentcore import AgentCoreRuntime
 from lambdas import ProjectLambdas
-from databases import Tables
 from cognito import UserAuth
 from api_gateway import ChatAPI
 from memory import AgentCoreMemory
@@ -30,7 +29,13 @@ class MetaAgentcoreChatStack(Stack):
         personal_account_role_arn = self.node.try_get_context("personal_account_role_arn") or ""
 
         # S3 bucket
-        self.s3_bucket = s3.Bucket(self, "S3Bucket", removal_policy=RemovalPolicy.DESTROY, versioned=True)
+        self.s3_bucket = s3.Bucket(
+            self, "S3Bucket",
+            removal_policy=RemovalPolicy.DESTROY,
+            auto_delete_objects=True,
+            enforce_ssl=True,
+            versioned=True,
+        )
 
         # AgentCore Memory (long-term user memory across sessions)
         memory = AgentCoreMemory(self, "Memory", model_id=model_id)
@@ -70,16 +75,11 @@ class MetaAgentcoreChatStack(Stack):
                 iam.PolicyStatement(actions=["sts:AssumeRole"], resources=[personal_account_role_arn])
             )
 
-        # DynamoDB
-        databases = Tables(self, "Databases")
-
         # Cognito authentication
         auth = UserAuth(self, "UserAuth")
 
         # Lambda functions
-        lambdas = ProjectLambdas(self, "Lambdas")
-        databases.messages.grant_read_write_data(lambdas.chat_handler)
-        lambdas.chat_handler.add_environment("TABLE_NAME", databases.messages.table_name)
+        lambdas = ProjectLambdas(self, "Lambdas", agent_runtime_arn=agent_runtime.attr_agent_runtime_arn)
         lambdas.chat_handler.add_environment("AGENT_ARN", agent_runtime.attr_agent_runtime_arn)
         lambdas.chat_handler.add_environment("TEAM_ID", team_id)
         lambdas.chat_handler.add_environment("BUNDLE_ID", bundle_id)
@@ -93,9 +93,7 @@ class MetaAgentcoreChatStack(Stack):
 
         # Outputs
         CfnOutput(self, "ApiUrl", value=api_gateway.api.url)
-        CfnOutput(self, "ApiKeyId", value=api_gateway.api_key.key_id)
         CfnOutput(self, "AgentRuntimeArn", value=agent_runtime.attr_agent_runtime_arn)
-        CfnOutput(self, "MessagesTableName", value=databases.messages.table_name)
         CfnOutput(self, "ModelId", value=model_id, description="Model ID used by the agent")
         CfnOutput(self, "UniversalLinkDomain", value=f"{api_gateway.api.rest_api_id}.execute-api.{region}.amazonaws.com",
                   description="Domain for Universal Links in Meta Developer Center")

@@ -16,7 +16,7 @@ class UserAuth(Construct):
         self.user_pool = cognito.UserPool(
             self, "UserPool",
             user_pool_name="MetaChatAgentUsers",
-            self_sign_up_enabled=True,
+            self_sign_up_enabled=False,  # create users with aws cognito-idp admin-create-user
             sign_in_aliases=cognito.SignInAliases(email=True),
             auto_verify=cognito.AutoVerifiedAttrs(email=True),
             password_policy=cognito.PasswordPolicy(
@@ -41,5 +41,5 @@ class UserAuth(Construct):
             generate_secret=False,  # iOS apps don't use client secret
             access_token_validity=Duration.hours(24),   # max allowed
             id_token_validity=Duration.hours(24),        # use glasses all day without interruption
-            refresh_token_validity=Duration.days(3650),  # 10 years — effectively never re-login
+            refresh_token_validity=Duration.days(30),
         )

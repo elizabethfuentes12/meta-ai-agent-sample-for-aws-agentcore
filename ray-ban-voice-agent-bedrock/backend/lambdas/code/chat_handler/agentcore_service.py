@@ -29,7 +29,6 @@ class AgentCoreService:
             response = self.client.invoke_agent_runtime(
                 agentRuntimeArn=self.agent_arn,
                 runtimeSessionId=session_id,
-                runtimeUserId=actor_id,
                 payload=payload.encode(),
             )
 

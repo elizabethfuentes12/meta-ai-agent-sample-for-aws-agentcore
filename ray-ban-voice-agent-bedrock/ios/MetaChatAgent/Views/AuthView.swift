@@ -4,11 +4,6 @@ struct AuthView: View {
     @ObservedObject var auth: CognitoAuthService
     @State private var email = ""
     @State private var password = ""
-    @State private var confirmationCode = ""
-    @State private var mode: Mode = .signIn
-    @State private var pendingEmail = ""
-
-    enum Mode { case signIn, signUp, confirm }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -22,28 +17,22 @@ struct AuthView: View {
                         .foregroundColor(.blue)
                     Text("Meta Chat Agent")
                         .font(.title2).bold()
-                    Text(mode == .confirm ? "Check your email for a verification code" : "Sign in to continue")
+                    Text("Sign in to continue")
                         .font(.subheadline).foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                 }
 
                 // Form
                 VStack(spacing: 12) {
-                    if mode == .confirm {
-                        TextField("Verification code", text: $confirmationCode)
-                            .keyboardType(.numberPad)
-                            .textFieldStyle(.roundedBorder)
-                    } else {
-                        TextField("Email", text: $email)
-                            .keyboardType(.emailAddress)
-                            .autocapitalization(.none)
-                            .textContentType(.emailAddress)
-                            .textFieldStyle(.roundedBorder)
+                    TextField("Email", text: $email)
+                        .keyboardType(.emailAddress)
+                        .autocapitalization(.none)
+                        .textContentType(.emailAddress)
+                        .textFieldStyle(.roundedBorder)
 
-                        SecureField("Password", text: $password)
-                            .textContentType(mode == .signUp ? .newPassword : .password)
-                            .textFieldStyle(.roundedBorder)
-                    }
+                    SecureField("Password", text: $password)
+                        .textContentType(.password)
+                        .textFieldStyle(.roundedBorder)
                 }
 
                 // Error
@@ -54,15 +43,15 @@ struct AuthView: View {
                         .multilineTextAlignment(.center)
                 }
 
-                // Primary button
+                // Sign in
                 Button {
-                    Task { await primaryAction() }
+                    Task { await auth.signIn(email: email, password: password) }
                 } label: {
                     Group {
                         if auth.isLoading {
                             ProgressView().tint(.white)
                         } else {
-                            Text(primaryLabel)
+                            Text("Sign In")
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -71,18 +60,7 @@ struct AuthView: View {
                     .foregroundColor(.white)
                     .cornerRadius(12)
                 }
-                .disabled(auth.isLoading || primaryDisabled)
-
-                // Toggle mode
-                if mode != .confirm {
-                    Button {
-                        auth.errorMessage = nil
-                        mode = mode == .signIn ? .signUp : .signIn
-                    } label: {
-                        Text(mode == .signIn ? "Don't have an account? Sign up" : "Already have an account? Sign in")
-                            .font(.footnote).foregroundColor(.blue)
-                    }
-                }
+                .disabled(auth.isLoading || email.isEmpty || password.isEmpty)
             }
             .padding(32)
             .background(Color(.systemBackground))
@@ -93,39 +71,5 @@ struct AuthView: View {
             Spacer()
         }
         .background(Color(.systemGroupedBackground).ignoresSafeArea())
-    }
-
-    private var primaryLabel: String {
-        switch mode {
-        case .signIn: return "Sign In"
-        case .signUp: return "Create Account"
-        case .confirm: return "Verify"
-        }
-    }
-
-    private var primaryDisabled: Bool {
-        switch mode {
-        case .signIn, .signUp: return email.isEmpty || password.isEmpty
-        case .confirm: return confirmationCode.isEmpty
-        }
-    }
-
-    private func primaryAction() async {
-        switch mode {
-        case .signIn:
-            await auth.signIn(email: email, password: password)
-        case .signUp:
-            await auth.signUp(email: email, password: password)
-            if auth.errorMessage == nil {
-                pendingEmail = email
-                mode = .confirm
-            }
-        case .confirm:
-            await auth.confirmSignUp(email: pendingEmail, code: confirmationCode)
-            if auth.errorMessage == nil {
-                mode = .signIn
-                email = pendingEmail
-            }
-        }
     }
 }

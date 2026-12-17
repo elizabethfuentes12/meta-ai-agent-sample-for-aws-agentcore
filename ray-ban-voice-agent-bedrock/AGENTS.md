@@ -27,4 +27,4 @@ Voice agent for Meta Ray-Ban glasses: SwiftUI iOS app + AWS CDK backend (API Gat
 
 ## State
 PR #1 merged: Haiku 5.5, AgentCore Web Search instead of Tavily, http_request dropped, Obsidian off by default.
-Edge hardening is in place: runtime session bound to the Cognito `sub`, Regional API, no CORS or API key, self sign-up off, no DynamoDB table, Lambda ARM64/3.13. The iOS "Create Account" screen still calls self sign-up, so sign-up fails until the owner decides how to handle it.
+Edge hardening is in place: runtime session bound to the Cognito `sub`, Regional API, no CORS or API key, self sign-up off, no DynamoDB table, Lambda ARM64/3.13. The iOS app is sign-in only (no "Create Account" entry point).

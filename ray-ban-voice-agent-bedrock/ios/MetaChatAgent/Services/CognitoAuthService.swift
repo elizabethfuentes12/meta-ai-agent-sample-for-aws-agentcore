@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// Handles Cognito sign up, sign in, token refresh and secure storage.
+/// Handles Cognito sign in, token refresh and secure storage.
 /// Uses USER_PASSWORD_AUTH flow via Cognito REST API — no SDK required.
 @MainActor
 class CognitoAuthService: ObservableObject {
@@ -32,43 +32,6 @@ class CognitoAuthService: ObservableObject {
             ])
             try saveTokens(from: result)
             isAuthenticated = true
-        } catch let error as CognitoError {
-            errorMessage = error.message
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func signUp(email: String, password: String) async {
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-
-        do {
-            try await callCognito(target: "SignUp", body: [
-                "ClientId": AppConfig.appClientId,
-                "Username": email,
-                "Password": password,
-                "UserAttributes": [["Name": "email", "Value": email]],
-            ])
-        } catch let error as CognitoError {
-            errorMessage = error.message
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
-    func confirmSignUp(email: String, code: String) async {
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-
-        do {
-            try await callCognito(target: "ConfirmSignUp", body: [
-                "ClientId": AppConfig.appClientId,
-                "Username": email,
-                "ConfirmationCode": code,
-            ])
         } catch let error as CognitoError {
             errorMessage = error.message
         } catch {

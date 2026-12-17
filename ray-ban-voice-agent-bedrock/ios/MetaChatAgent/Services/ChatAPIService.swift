@@ -12,7 +12,7 @@ class ChatAPIService {
 
     func send(prompt: String, sessionId: String) async throws -> String {
         let token = try await auth.idToken()
-        let body: [String: Any] = ["prompt": prompt, "device_id": deviceId, "session_id": sessionId]
+        let body: [String: Any] = ["prompt": prompt, "session_id": sessionId]
 
         var request = URLRequest(url: AppConfig.chatURL)
         request.httpMethod = "POST"

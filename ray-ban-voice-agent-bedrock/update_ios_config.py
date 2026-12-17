@@ -47,6 +47,10 @@ SSM_PARAMS = {
 }
 
 
+# Secrets must not reach `cdk deploy` (CLI args and shell history); they come from env vars or the prompt.
+SECRET_CONTEXT_KEYS = {"github_pat", "anthropic_api_key", "openai_api_key"}
+
+
 def run(cmd, cwd=None, check=True):
     print(f"  $ {' '.join(cmd)}")
     result = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
@@ -150,6 +154,12 @@ def main():
 
     skip_deploy = "--skip-deploy" in extra_args
     extra_args = [a for a in extra_args if a != "--skip-deploy"]
+
+    secret_args = [a for a in extra_args if a.partition("=")[0] in SECRET_CONTEXT_KEYS]
+    if secret_args:
+        keys = ", ".join(sorted({a.partition("=")[0] for a in secret_args}))
+        print(f"ERROR: {keys} must not be passed with -c. Export META_CHAT_* env vars or enter them at the prompt.")
+        sys.exit(1)
 
     # Always sync secrets to SSM (even on --skip-deploy)
     store_ssm_secrets()

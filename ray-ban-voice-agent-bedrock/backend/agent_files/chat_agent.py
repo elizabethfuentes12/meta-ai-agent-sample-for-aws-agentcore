@@ -55,10 +55,10 @@ def _build_model():
         )
     if OPENAI_API_KEY:
         from strands.models.openai import OpenAIModel
-        print("[Model] Using OpenAI: gpt-4o")
+        print("[Model] Using OpenAI: gpt-6-luna")
         return OpenAIModel(
             client_args={"api_key": OPENAI_API_KEY},
-            model_id="gpt-4o",
+            model_id="gpt-6-luna",
         )
     print(f"[Model] Using Bedrock: {MODEL_ID}")
     return BedrockModel(model_id=MODEL_ID, region_name=REGION)

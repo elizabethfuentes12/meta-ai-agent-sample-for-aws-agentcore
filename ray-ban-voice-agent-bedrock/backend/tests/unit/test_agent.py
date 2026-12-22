@@ -119,3 +119,10 @@ def test_web_search_reports_errors(monkeypatch):
 
     monkeypatch.setattr(chat_agent, "_web_search", Failing())
     assert "AccessDenied" in chat_agent.web_search(query="q")
+
+
+def test_build_model_uses_openai_gpt_6_luna(monkeypatch):
+    monkeypatch.setattr(chat_agent, "ANTHROPIC_API_KEY", "")
+    monkeypatch.setattr(chat_agent, "OPENAI_API_KEY", "sk-test")
+    model = chat_agent._build_model()
+    assert model.config["model_id"] == "gpt-6-luna"

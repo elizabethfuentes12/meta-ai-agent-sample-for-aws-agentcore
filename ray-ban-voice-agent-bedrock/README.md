@@ -149,7 +149,7 @@ source backend/.venv/bin/activate
 # Activate Anthropic (claude-opus-4-6)
 python update_ios_config.py --skip-deploy -c anthropic_api_key="sk-ant-..."
 
-# Activate OpenAI (gpt-4o)
+# Activate OpenAI (gpt-6-luna)
 python update_ios_config.py --skip-deploy -c openai_api_key="sk-..."
 
 # Back to Bedrock: remove the key from SSM Parameter Store console

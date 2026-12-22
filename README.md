@@ -90,7 +90,7 @@ The agent supports three providers. Priority: **Anthropic → OpenAI → Amazon 
 |----------|----------------|---------------|
 | **Amazon Bedrock** | Default, no extra config | `anthropic.claude-3-haiku-20240307-v1:0` — change with `-c model_id=...` |
 | **Anthropic** | Pass `anthropic_api_key` | `claude-opus-4-6` |
-| **OpenAI** | Pass `openai_api_key` | `gpt-4o` |
+| **OpenAI** | Pass `openai_api_key` | `gpt-6-luna` |
 
 To switch providers without redeploying:
 
